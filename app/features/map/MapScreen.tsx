@@ -12,11 +12,16 @@ type Row = {
 };
 
 const COLOR: Record<string, string> = {
-  ja: 'green', nei: 'red', kanskje: 'orange', ikke_hjemme: 'dodgerblue', default: 'gray',
+  ja: 'green',
+  nei: 'red',
+  kanskje: 'orange',
+  ikke_hjemme: 'dodgerblue',
+  default: 'gray',
 };
 
 export default function MapScreen() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [canEdit, setCanEdit] = useState(false);
 
   async function load() {
     const { data, error } = await supabase
@@ -29,12 +34,25 @@ export default function MapScreen() {
 
   useEffect(() => { load(); }, []);
 
+  useEffect(() => {
+    (async () => {
+      const user = (await supabase.auth.getUser()).data.user;
+      if (!user) return;
+      const { data } = await supabase
+        .from('user_roles')
+        .select('roles:role_id ( slug )')
+        .eq('user_id', user.id);
+      const ok = (data ?? []).some((r: any) =>
+        r.roles?.slug === 'manager' || r.roles?.slug === 'admin'
+      );
+      setCanEdit(ok);
+    })();
+  }, []);
+
   async function setStatus(house_id: string, status: NonNullable<Row['status']>) {
     const user = (await supabase.auth.getUser()).data.user;
     if (!user) return Alert.alert('Ikke innlogget', 'Logg inn først');
-    const { error } = await supabase
-      .from('house_visits')
-      .insert({ house_id, user_id: user.id, status });
+    const { error } = await supabase.from('house_visits').insert({ house_id, user_id: user.id, status });
     if (error) Alert.alert('Feil', error.message);
     else await load();
   }
@@ -57,10 +75,19 @@ export default function MapScreen() {
     }
   }
 
+  async function updateHousePosition(house_id: string, lat: number, lng: number) {
+    const { error } = await supabase.from('houses')
+      .update({ latitude: lat, longitude: lng })
+      .eq('id', house_id);
+    if (error) Alert.alert('Feil ved flytting', error.message);
+    else await load();
+  }
+
   const initial = useMemo(() => ({
     latitude: rows[0]?.latitude ?? 58.85,
     longitude: rows[0]?.longitude ?? 5.73,
-    latitudeDelta: 0.2, longitudeDelta: 0.2,
+    latitudeDelta: 0.2,
+    longitudeDelta: 0.2,
   }), [rows]);
 
   return (
@@ -74,6 +101,11 @@ export default function MapScreen() {
             title={r.address ?? 'Hus'}
             description={r.status ?? 'ingen status'}
             onCalloutPress={() => openStatusPicker(r.house_id)}
+            draggable={canEdit}
+            onDragEnd={(e) => {
+              const { latitude, longitude } = e.nativeEvent.coordinate;
+              updateHousePosition(r.house_id, latitude, longitude);
+            }}
           />
         ))}
       </MapView>

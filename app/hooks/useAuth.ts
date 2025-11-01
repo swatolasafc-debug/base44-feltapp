@@ -1,8 +1,9 @@
+import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 export function useAuth() {
-  const [session, setSession] = useState<import('@supabase/supabase-js').Session | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -10,14 +11,10 @@ export function useAuth() {
       setSession(data.session ?? null);
       setLoading(false);
     });
-
     const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
       setSession(s ?? null);
     });
-
-    return () => {
-      sub.subscription.unsubscribe();
-    };
+    return () => sub.subscription.unsubscribe();
   }, []);
 
   return { session, loading };
